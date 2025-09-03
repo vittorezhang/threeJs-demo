@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D变压站数字孪生系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: white;
+            overflow: hidden;
+        }
+
+        .container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 25px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            color: #00bcd4;
+            margin-bottom: 5px;
+        }
+
+        .header p {
+            font-size: 14px;
+            color: #b0bec5;
+        }
+
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        #main-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Loading 界面样式 */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #0f1419 0%, #1a2332 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            transition: opacity 0.5s ease, visibility 0.5s ease;
+        }
+
+        .loading-overlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        .loading-spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid rgba(0, 188, 212, 0.2);
+            border-top: 4px solid #00bcd4;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loading-text {
+            color: #00bcd4;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .loading-progress {
+            color: #b0bec5;
+            font-size: 14px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .loading-bar {
+            width: 300px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        .loading-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00bcd4, #0097a7);
+            width: 0%;
+            transition: width 0.3s ease;
+            border-radius: 2px;
+        }
+
+        .loading-tips {
+            color: #78909c;
+            font-size: 12px;
+            text-align: center;
+            max-width: 300px;
+            line-height: 1.4;
+        }
+
+        /* 2D 实时数据面板样式 */
+        .dashboard {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 350px;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #ffeb3b;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+
+        .dashboard.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .dashboard.hidden {
+            display: none;
+        }
+
+        .dashboard h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        .data-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+
+        .data-label {
+            color: #00bcd4;
+            font-weight: bold;
+        }
+
+        .data-value {
+            color: #ffffff;
+        }
+
+        .data-value.abnormal {
+            color: #ff5722;
+        }
+
+        /* 图表容器 */
+        .chart-container {
+            height: 200px;
+            margin-top: 15px;
+        }
+
+        /* 隐藏面板 */
+        .dashboard.hidden {
+            display: none;
+        }
+
+        /* 控制面板样式 */
+        .controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(24, 23, 23, 0.9);
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            opacity: 0;
+            transform: translateX(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+
+        .controls.visible {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .control-group label {
+            display: block;
+            font-size: 12px;
+            color: #ffeb3b;
+            margin-bottom: 5px;
+        }
+
+        .control-group button {
+            background: #00bcd4;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-right: 5px;
+            transition: background 0.3s;
+        }
+
+        .control-group button:hover {
+            background: #0097a7;
+        }
+
+        .control-group button.active {
+            background: #ff5722;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>3D变压站数字孪生系统</h1>
+            <p>实时监控与可视化平台</p>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="main-canvas"></canvas>
+        </div>
+
+        <!-- Loading 界面 -->
+        <div id="loadingOverlay" class="loading-overlay">
+            <div class="loading-spinner"></div>
+            <div class="loading-text">正在加载3D变压站模型</div>
+            <div class="loading-progress">请稍候，系统正在初始化...</div>
+            <div class="loading-bar">
+                <div id="loadingProgressFill" class="loading-progress-fill"></div>
+            </div>
+            <div class="loading-tips">
+                正在加载3D模型、初始化渲染引擎和配置实时监控系统<br>
+                加载完成后将自动显示控制面板和数据监测界面
+            </div>
+        </div>
+
+        <!-- 2D 实时数据面板 -->
+        <div id="dashboard" class="dashboard">
+            <h2>实时监测数据</h2>
+            <div class="data-item">
+                <span class="data-label">电压：</span>
+                <span class="data-value" id="voltage">223.2 kV</span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">电流：</span>
+                <span class="data-value" id="current">154.2 A</span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">功率：</span>
+                <span class="data-value" id="power">33.2 MW</span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">温度：</span>
+                <span class="data-value" id="temperature">44.9 °C</span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">状态：</span>
+                <span class="data-value" id="status">正常运行</span>
+            </div>
+
+            <!-- 图表容器 -->
+            <div class="chart-container" id="powerChart"></div>
+        </div>
+
+        <!-- 控制面板 -->
+        <div id="controls" class="controls">
+            <div class="control-group">
+                <label>视角控制</label>
+                <button id="resetView">重置视角</button>
+                <button id="topView">俯视图</button>
+                <button id="toggleDashboard">隐藏2D面板</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引入 Three.js 相关库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <!-- 引入 ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"></script>
+
+    <!-- 引入 GSAP（用于相机平滑动画） -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script>
+        class TransformerStation3D {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.controls = null;
+                this.mainModel = null;
+                this.modelsLoaded = 0;
+                this.totalModels = 1;
+                this.loadingManager = null;
+                this.bestCameraPosition = null;
+                this.bestCameraTarget = null;
+                this.flowingParticleRing = null;
+                this.init();
+            }
+
+            init () {
+                this.setupLoadingManager();
+                this.setupScene();
+                this.setupCamera();
+                this.setupRenderer();
+                this.setupControls();
+                this.setupLights();
+                this.loadModels();
+                this.setupEventListeners();
+                this.animate();
+            }
+
+            setupLoadingManager () {
+                // 创建加载管理器来跟踪加载进度
+                this.loadingManager = new THREE.LoadingManager();
+
+                this.loadingManager.onProgress = (url, itemsLoaded, itemsTotal) => {
+                    const progress = (itemsLoaded / itemsTotal) * 100;
+                    this.updateLoadingProgress(progress);
+                    console.log(`加载进度: ${itemsLoaded}/${itemsTotal} (${progress.toFixed(1)}%)`);
+                };
+
+                this.loadingManager.onLoad = () => {
+                    console.log('所有资源加载完成');
+                    setTimeout(() => {
+                        this.showMainInterface();
+                    }, 500); // 延迟500ms让加载动画更自然
+                };
+
+                this.loadingManager.onError = (url) => {
+                    console.error(`加载出错: ${url}`);
+                    // 即使出错也继续显示主界面
+                    setTimeout(() => {
+                        this.showMainInterface();
+                    }, 1000);
+                };
+            }
+
+            updateLoadingProgress (progress) {
+                const progressFill = document.getElementById('loadingProgressFill');
+                if (progressFill) {
+                    progressFill.style.width = progress + '%';
+                }
+            }
+
+            showMainInterface () {
+                // 隐藏loading界面
+                const loadingOverlay = document.getElementById('loadingOverlay');
+                if (loadingOverlay) {
+                    loadingOverlay.classList.add('hidden');
+                    setTimeout(() => {
+                        loadingOverlay.style.display = 'none';
+                    }, 500);
+                }
+
+                // 显示控制面板
+                const controls = document.getElementById('controls');
+                if (controls) {
+                    setTimeout(() => {
+                        controls.classList.add('visible');
+                    }, 300);
+                }
+
+                // 显示数据面板
+                const dashboard = document.getElementById('dashboard');
+                if (dashboard) {
+                    setTimeout(() => {
+                        dashboard.classList.add('visible');
+                    }, 500);
+                }
+            }
+
+            setupScene () {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x0f1419);
+
+                const groundGeometry = new THREE.PlaneGeometry(50, 50);
+                const groundMaterial = new THREE.MeshLambertMaterial({
+                    color: 0xf0f0f0,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -2;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+            }
+
+            setupCamera () {
+                this.camera = new THREE.PerspectiveCamera(
+                    90,
+                    window.innerWidth / window.innerHeight,
+                    1,
+                    5000
+                );
+                this.camera.position.set(100, 50, 200);
+                this.camera.lookAt(0, 0, 0);
+            }
+
+            setupRenderer () {
+                const canvas = document.getElementById('main-canvas');
+                this.renderer = new THREE.WebGLRenderer({
+                    canvas: canvas,
+                    antialias: true,
+                    alpha: true
+                });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.outputEncoding = THREE.sRGBEncoding;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.2;
+            }
+
+            setupControls () {
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.screenSpacePanning = false;
+                this.controls.minDistance = 3;
+                this.controls.maxDistance = 500;
+                this.controls.maxPolarAngle = Math.PI / 2 + 0.5;
+            }
+
+            setupLights () {
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+                this.scene.add(ambientLight);
+
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0);
+                directionalLight.position.set(10, 20, 10);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 2048;
+                directionalLight.shadow.mapSize.height = 2048;
+                directionalLight.shadow.camera.near = 0.5;
+                directionalLight.shadow.camera.far = 50;
+                directionalLight.shadow.camera.left = -20;
+                directionalLight.shadow.camera.right = 20;
+                directionalLight.shadow.camera.top = 20;
+                directionalLight.shadow.camera.bottom = -20;
+                this.scene.add(directionalLight);
+
+                const pointLight1 = new THREE.PointLight(0xffffff, 0.5, 20);
+                pointLight1.position.set(-5, 5, 5);
+                this.scene.add(pointLight1);
+
+                const pointLight2 = new THREE.PointLight(0xffffff, 0.3, 15);
+                pointLight2.position.set(5, 3, -5);
+                this.scene.add(pointLight2);
+            }
+
+            loadModels () {
+                const loader = new THREE.GLTFLoader(this.loadingManager);
+
+                loader.load(
+                    '/glb/10kv_high-voltage_power_distribution_room.glb',
+                    (gltf) => {
+                        this.mainModel = gltf.scene;
+                        this.mainModel.scale.setScalar(1);
+                        this.mainModel.position.set(0, 0, 0);
+                        this.mainModel.traverse((child) => {
+                            if (child.isMesh) {
+                                child.castShadow = true;
+                                child.receiveShadow = true;
+                            }
+                        });
+                        const bbox = new THREE.Box3().setFromObject(this.mainModel);
+                        const size = bbox.getSize(new THREE.Vector3());
+                        console.log('主模型尺寸:', size);
+
+                        this.scene.add(this.mainModel);
+                        this.modelsLoaded++;
+                        this.onAllModelsLoaded();
+                    },
+                    (progress) => {
+                        // 这里的progress回调会被LoadingManager覆盖，但保留作为备用
+                        const percentComplete = (progress.loaded / progress.total) * 100;
+                        console.log('主模型加载进度:', percentComplete.toFixed(1) + '%');
+                    },
+                    (error) => {
+                        console.error('主模型加载失败:', error);
+                        this.createPlaceholderModel('主变压站', [0, 0, 0], 1);
+                        this.modelsLoaded++;
+                        this.onAllModelsLoaded();
+                    }
+                );
+            }
+
+            createPlaceholderModel (name, position, scale) {
+                const geometry = new THREE.BoxGeometry(2 * scale, 3 * scale, 1 * scale);
+                const material = new THREE.MeshLambertMaterial({
+                    color: name.includes('主') ? 0x424242 : 0x757575
+                });
+                const placeholder = new THREE.Mesh(geometry, material);
+                placeholder.position.set(...position);
+                placeholder.scale.setScalar(scale);
+                placeholder.castShadow = true;
+                placeholder.receiveShadow = true;
+
+                const labelGeometry = new THREE.PlaneGeometry(3 * scale, 0.5 * scale);
+                const labelMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x00bcd4,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                const label = new THREE.Mesh(labelGeometry, labelMaterial);
+                label.position.set(0, 2 * scale, 0);
+
+                placeholder.add(label);
+                this.scene.add(placeholder);
+
+                if (name.includes('主')) {
+                    this.mainModel = placeholder;
+                }
+            }
+
+            onAllModelsLoaded () {
+                if (this.modelsLoaded >= this.totalModels) {
+                    const bbox = new THREE.Box3().setFromObject(this.mainModel);
+                    const size = bbox.getSize(new THREE.Vector3());
+                    const center = bbox.getCenter(new THREE.Vector3());
+                    console.log('🔍 模型尺寸:', size);
+                    console.log('🔍 模型中心:', center);
+
+                    const fov = this.camera.fov * (Math.PI / 180);
+                    let cameraZ = Math.abs(size.z / Math.sin(fov / 2)) * 1.2;
+                    const zoomInFactor = 0.4;
+                    cameraZ *= zoomInFactor;
+                    console.log('🔍 拉近后相机距离:', cameraZ);
+
+                    const targetCameraX = center.x;
+                    const targetCameraY = center.y + size.y * 0.5;
+                    const targetCameraZ = center.z + cameraZ;
+
+                    const targetPosition = new THREE.Vector3(targetCameraX, targetCameraY, targetCameraZ);
+                    const targetLookAt = center;
+
+                    gsap.to(this.camera.position, {
+                        x: targetPosition.x,
+                        y: targetPosition.y,
+                        z: targetPosition.z,
+                        duration: 2.5,
+                        ease: "power2.inOut",
+                        onUpdate: () => {
+                            this.camera.lookAt(targetLookAt);
+                        },
+                        onComplete: () => {
+                            console.log('✅ 相机拉近动画完成！');
+
+                            this.bestCameraPosition = this.camera.position.clone();
+                            this.bestCameraTarget = targetLookAt.clone();
+
+                            this.controls.target.copy(targetLookAt);
+                            this.controls.update();
+
+                            this.createFlowingParticleRing();
+                        }
+                    });
+                }
+            }
+
+            createFlowingParticleRing () {
+                const numParticles = 64;
+                const particleGroup = new THREE.Group();
+
+                const geometry = new THREE.BufferGeometry();
+                const positions = [];
+                const originalAngles = [];
+
+                for (let i = 0; i < numParticles; i++) {
+                    const angle = (i / numParticles) * Math.PI * 2;
+                    const radius = 36;
+                    const x = Math.cos(angle) * radius;
+                    const y = 0;
+                    const z = Math.sin(angle) * radius;
+                    positions.push(x, y, z);
+                    originalAngles.push(angle);
+                }
+
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+
+                const canvas = document.createElement('canvas');
+                const size = 64;
+                canvas.width = size;
+                canvas.height = size;
+                const context = canvas.getContext('2d');
+
+                const centerX = size / 2;
+                const centerY = size / 2;
+                const radiusCircle = 20;
+
+                context.fillStyle = '#ffffff';
+                context.beginPath();
+                context.arc(centerX, centerY, radiusCircle, 0, Math.PI * 2);
+                context.fill();
+
+                const texture = new THREE.CanvasTexture(canvas);
+
+                const material = new THREE.PointsMaterial({
+                    map: texture,
+                    size: 0.5,
+                    transparent: true,
+                    alphaTest: 0.5,
+                    blending: THREE.AdditiveBlending
+                });
+
+                const particles = new THREE.Points(geometry, material);
+                particleGroup.add(particles);
+
+                particleGroup.userData = {
+                    originalAngles,
+                    radius: 36,
+                    speed: 0.0001
+                };
+
+                particleGroup.position.set(8, 2, 20);
+
+                this.scene.add(particleGroup);
+                this.flowingParticleRing = particleGroup;
+            }
+
+            resetCameraView () {
+                if (this.bestCameraPosition && this.bestCameraTarget) {
+                    gsap.to(this.camera.position, {
+                        x: this.bestCameraPosition.x,
+                        y: this.bestCameraPosition.y,
+                        z: this.bestCameraPosition.z,
+                        duration: 1.5,
+                        ease: "power2.inOut",
+                        onUpdate: () => {
+                            this.camera.lookAt(this.bestCameraTarget);
+                        },
+                        onComplete: () => {
+                            this.controls.target.copy(this.bestCameraTarget);
+                            this.controls.update();
+                        }
+                    });
+                } else {
+                    this.camera.position.set(100, 50, 200);
+                    this.camera.lookAt(0, 0, 0);
+                    this.controls.target.set(0, 0, 0);
+                    this.controls.update();
+                }
+            }
+
+            setTopView () {
+                this.camera.position.set(0, 20, 0);
+                this.camera.lookAt(0, 0, 0);
+                this.controls.update();
+            }
+
+            setupEventListeners () {
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+
+                document.getElementById('resetView').addEventListener('click', () => {
+                    this.resetCameraView();
+                });
+
+                document.getElementById('topView').addEventListener('click', () => {
+                    this.setTopView();
+                });
+
+                const toggleBtn = document.getElementById('toggleDashboard');
+                const dashboard = document.getElementById('dashboard');
+                let isDashboardVisible = true;
+
+                toggleBtn.addEventListener('click', () => {
+                    if (isDashboardVisible) {
+                        dashboard.classList.add('hidden');
+                        toggleBtn.textContent = '显示数据面板';
+                        isDashboardVisible = false;
+                    } else {
+                        dashboard.classList.remove('hidden');
+                        toggleBtn.textContent = '隐藏数据面板';
+                        isDashboardVisible = true;
+                    }
+                });
+            }
+
+            animate () {
+                requestAnimationFrame(() => this.animate());
+                this.controls.update();
+
+                if (this.flowingParticleRing) {
+                    const posAttr = this.flowingParticleRing.children[0].geometry.attributes.position;
+                    const originalAngles = this.flowingParticleRing.userData.originalAngles;
+                    const radius = this.flowingParticleRing.userData.radius;
+                    let time = Date.now() * this.flowingParticleRing.userData.speed;
+
+                    for (let i = 0; i < originalAngles.length; i++) {
+                        const angle = originalAngles[i] + time;
+                        const x = Math.cos(angle) * radius;
+                        const z = Math.sin(angle) * radius;
+                        posAttr.setXYZ(i, x, 0, z);
+                    }
+                    posAttr.needsUpdate = true;
+                }
+
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // 初始化 3D 系统
+        window.addEventListener('DOMContentLoaded', () => {
+            new TransformerStation3D();
+            // 延迟初始化仪表板，等待模型加载完成
+            setTimeout(() => {
+                initDashboardWithChart();
+            }, 3000); // 3秒后初始化，确保在loading之后
+        });
+
+        // 2D 数据面板与图表
+        function initDashboardWithChart () {
+            const data = {
+                voltage: 220,
+                current: 150,
+                power: 30,
+                temperature: 40,
+                status: "正常运行"
+            };
+
+            function updateDashboard () {
+                data.voltage = (220 + Math.random() * 10 - 5).toFixed(1);
+                data.current = (150 + Math.random() * 10 - 5).toFixed(1);
+                data.power = (30 + Math.random() * 10 - 5).toFixed(1);
+                data.temperature = (40 + Math.random() * 10 - 5).toFixed(1);
+                data.status = Math.random() < 0.05 ? "异常预警" : "正常运行";
+
+                document.getElementById('voltage').textContent = `${data.voltage} kV`;
+                document.getElementById('current').textContent = `${data.current} A`;
+                document.getElementById('power').textContent = `${data.power} MW`;
+                document.getElementById('temperature').textContent = `${data.temperature} °C`;
+                document.getElementById('status').textContent = data.status;
+
+                const statusElement = document.getElementById('status');
+                statusElement.style.color = data.status === '异常预警' ? '#ff5722' : '#00bcd4';
+
+                // 如果状态异常，也改变数值颜色
+                const valueElements = ['voltage', 'current', 'power', 'temperature'];
+                valueElements.forEach(id => {
+                    const element = document.getElementById(id);
+                    if (data.status === '异常预警') {
+                        element.classList.add('abnormal');
+                    } else {
+                        element.classList.remove('abnormal');
+                    }
+                });
+            }
+
+            const powerChart = echarts.init(document.getElementById('powerChart'));
+
+            let chartOption = {
+                title: {
+                    text: '功率变化趋势',
+                    textStyle: {
+                        fontSize: 14,
+                        color: '#fff'
+                    },
+                    left: 'center'
+                },
+                tooltip: {
+                    trigger: 'axis',
+                    backgroundColor: 'rgba(0,0,0,0.8)',
+                    borderColor: '#777',
+                    textStyle: {
+                        color: '#fff'
+                    }
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'category',
+                    data: [],
+                    axisLabel: {
+                        color: '#fff'
+                    },
+                    axisLine: {
+                        lineStyle: {
+                            color: '#fff'
+                        }
+                    }
+                },
+                yAxis: {
+                    type: 'value',
+                    name: '功率 (MW)',
+                    nameTextStyle: {
+                        color: '#fff'
+                    },
+                    axisLabel: {
+                        color: '#fff'
+                    },
+                    axisLine: {
+                        lineStyle: {
+                            color: '#fff'
+                        }
+                    },
+                    splitLine: {
+                        lineStyle: {
+                            color: 'rgba(255,255,255,0.2)'
+                        }
+                    }
+                },
+                series: [{
+                    name: '功率',
+                    type: 'line',
+                    data: [],
+                    smooth: true,
+                    lineStyle: {
+                        color: '#00bcd4',
+                        width: 2
+                    },
+                    itemStyle: {
+                        color: '#00bcd4'
+                    },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            {
+                                offset: 0,
+                                color: 'rgba(0, 188, 212, 0.3)'
+                            },
+                            {
+                                offset: 1,
+                                color: 'rgba(0, 188, 212, 0.1)'
+                            }
+                        ])
+                    }
+                }]
+            };
+
+            powerChart.setOption(chartOption);
+
+            function updateChart () {
+                const now = new Date();
+                const timeStr = now.getHours().toString().padStart(2, '0') + ':' +
+                    now.getMinutes().toString().padStart(2, '0') + ':' +
+                    now.getSeconds().toString().padStart(2, '0');
+
+                const newPower = parseFloat(data.power);
+
+                chartOption.xAxis.data.push(timeStr);
+                chartOption.series[0].data.push(newPower);
+
+                if (chartOption.xAxis.data.length > 10) {
+                    chartOption.xAxis.data.shift();
+                    chartOption.series[0].data.shift();
+                }
+
+                powerChart.setOption(chartOption);
+            }
+
+            setInterval(() => {
+                updateDashboard();
+                updateChart();
+            }, 2000);
+
+            updateDashboard();
+            updateChart();
+        }
+    </script>
+</body>
+
+</html>
